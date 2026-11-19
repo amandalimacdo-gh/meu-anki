@@ -1,23 +1,17 @@
 import Link from "next/link";
 import { deckSummaries } from "@/lib/queries";
+import { buildTree, flatten } from "@/lib/decks";
+import { TZ } from "@/lib/time";
 import NewDeck from "@/components/NewDeck";
+import DeckTree from "@/components/DeckTree";
+import Icon from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
-function Counts({ n, l, r }: { n: number; l: number; r: number }) {
-  return (
-    <div className="counts">
-      <span className={`c-new ${n ? "" : "zero"}`} title="Novos">{n}</span>
-      <span className={`c-learn ${l ? "" : "zero"}`} title="Aprendendo">{l}</span>
-      <span className={`c-review ${r ? "" : "zero"}`} title="Revisar">{r}</span>
-    </div>
-  );
-}
-
 export default async function Home() {
-  let decks;
+  let flat;
   try {
-    decks = await deckSummaries();
+    flat = await deckSummaries();
   } catch (e: any) {
     return (
       <main className="shell">
@@ -30,58 +24,77 @@ export default async function Home() {
     );
   }
 
-  const totals = decks.reduce(
-    (a, d) => ({ n: a.n + d.newCount, l: a.l + d.learnCount, r: a.r + d.reviewCount }),
+  const tree = buildTree(flat);
+  const totals = tree.reduce(
+    (a, d) => ({ n: a.n + d.newAll, l: a.l + d.learnAll, r: a.r + d.reviewAll }),
     { n: 0, l: 0, r: 0 },
   );
-  const anything = totals.n + totals.l + totals.r > 0;
+  const due = totals.l + totals.r;
+  const anything = totals.n + due > 0;
+  const options = flatten(tree).map((d) => ({ id: d.id, path: d.path }));
+  const today = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: TZ }).format(new Date());
 
   return (
     <main className="shell">
-      <div className="row spread wrap" style={{ marginBottom: 16 }}>
+      <header className="page-head">
         <div>
+          <div className="eyebrow">{today}</div>
           <h1>Baralhos</h1>
-          <div className="muted small">
-            <span className="c-new">novos</span> · <span className="c-learn">aprendendo</span> · <span className="c-review">revisar</span>
-          </div>
         </div>
-        {decks.length > 0 && (
-          <Link href="/study/all" className={`btn ${anything ? "primary" : ""}`}>
-            Estudar tudo
-          </Link>
+      </header>
+
+      {tree.length > 0 && (
+        <section className={`hero ${anything ? "" : "done"}`}>
+          <div className="hero-text">
+            <div className="hero-title">{anything ? "Estudo de hoje" : "Tudo em dia 🎉"}</div>
+            <div className="hero-sub">
+              {anything
+                ? `${due} ${due === 1 ? "card" : "cards"} para revisar${totals.n ? ` e ${totals.n} novos` : ""}.`
+                : "Volte mais tarde para novas revisões."}
+            </div>
+          </div>
+          {anything && (
+            <>
+              <div className="hero-stats">
+                <div className="hero-stat"><b>{totals.n}</b><span>novos</span></div>
+                <div className="hero-stat"><b>{totals.l}</b><span>aprendendo</span></div>
+                <div className="hero-stat"><b>{totals.r}</b><span>revisar</span></div>
+              </div>
+              <Link href="/study/all" className="btn hero-btn">
+                <Icon name="play" /> Estudar tudo
+              </Link>
+            </>
+          )}
+        </section>
+      )}
+
+      <div className="section-head">
+        <h2>Seus baralhos</h2>
+        {tree.length > 0 && (
+          <div className="legend">
+            <span className="c-new"><i />novos</span>
+            <span className="c-learn"><i />aprendendo</span>
+            <span className="c-review"><i />revisar</span>
+          </div>
         )}
       </div>
 
-      {decks.length > 0 && (
-        <div className={`card ${anything ? "banner" : ""}`} style={{ marginBottom: 16 }}>
-          {anything ? (
-            <>
-              <strong>Hoje: </strong>
-              {totals.r + totals.l} para revisar{totals.n > 0 && <> e {totals.n} novos</>}.
-            </>
-          ) : (
-            <>🎉 Tudo em dia. Volte mais tarde para novas revisões.</>
-          )}
+      {tree.length === 0 ? (
+        <div className="card empty">
+          <div className="empty-ico"><Icon name="decks" /></div>
+          <strong>Nenhum baralho ainda</strong>
+          <p className="muted small" style={{ marginTop: 4 }}>
+            Comece criando uma disciplina (ex.: “Medicina”) e depois os assuntos dentro dela.
+          </p>
         </div>
+      ) : (
+        <DeckTree nodes={tree} />
       )}
 
-      {decks.length === 0 && <p className="muted">Nenhum baralho ainda. Crie o primeiro abaixo.</p>}
-
-      {decks.map((d) => (
-        <div key={d.id} className="card deck">
-          <Link href={`/deck/${d.id}`} className="grow">
-            <div className="name">{d.name}</div>
-            <div className="muted small">{d.total} cards</div>
-          </Link>
-          <Counts n={d.newCount} l={d.learnCount} r={d.reviewCount} />
-          <Link href={`/study/${d.id}`} className={`btn small ${d.newCount + d.learnCount + d.reviewCount > 0 ? "primary" : ""}`}>
-            Estudar
-          </Link>
-        </div>
-      ))}
-
       <h2>Novo baralho</h2>
-      <NewDeck />
+      <div className="card">
+        <NewDeck options={options} />
+      </div>
     </main>
   );
 }

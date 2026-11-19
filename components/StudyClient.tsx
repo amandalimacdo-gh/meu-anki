@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { previewLabels, type Options, type SchedCard } from "@/lib/scheduler";
+import Icon from "./Icons";
 
 interface QCard {
   id: number;
@@ -16,6 +17,7 @@ interface QCard {
   ease: number;
   reps: number;
   lapses: number;
+  deckName?: string;
 }
 
 interface Payload {
@@ -26,6 +28,13 @@ interface Payload {
 }
 
 const LOOKAHEAD = 20 * 60_000;
+
+const BUTTONS = [
+  { name: "Errei", cls: "again" },
+  { name: "Difícil", cls: "hard" },
+  { name: "Bom", cls: "good" },
+  { name: "Fácil", cls: "easy" },
+] as const;
 
 function toSched(c: QCard): SchedCard {
   return {
@@ -64,6 +73,8 @@ export default function StudyClient({ deck }: { deck: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+
+  const backHref = deck === "all" ? "/" : `/deck/${deck}`;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -116,9 +127,10 @@ export default function StudyClient({ deck }: { deck: string }) {
         });
         if (!res.ok) throw new Error("Não consegui salvar a resposta. Tente de novo.");
         const { card } = (await res.json()) as { card: QCard };
+        const withDeck: QCard = { ...card, deckName: cur.deckName };
         let next = pool.filter((c) => c.id !== card.id);
         const stillToday = card.state !== 2 && card.dueAt && new Date(card.dueAt).getTime() <= Date.now() + LOOKAHEAD;
-        if (stillToday) next = [...next, card];
+        if (stillToday) next = [...next, withDeck];
         setPool(next);
         setCur(pick(next));
         setShowBack(false);
@@ -140,9 +152,11 @@ export default function StudyClient({ deck }: { deck: string }) {
       const res = await fetch("/api/undo", { method: "POST" });
       if (!res.ok) throw new Error("Nada para desfazer.");
       const { card } = (await res.json()) as { card: QCard };
-      const next = [card, ...pool.filter((c) => c.id !== card.id)];
+      const old = data?.cards.find((c) => c.id === card.id);
+      const restored: QCard = { ...card, deckName: old?.deckName };
+      const next = [restored, ...pool.filter((c) => c.id !== card.id)];
       setPool(next);
-      setCur(card);
+      setCur(restored);
       setShowBack(false);
       setAnswered((a) => Math.max(0, a - 1));
       setCanUndo(false);
@@ -151,7 +165,7 @@ export default function StudyClient({ deck }: { deck: string }) {
     } finally {
       setBusy(false);
     }
-  }, [canUndo, busy, pool]);
+  }, [canUndo, busy, pool, data]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -176,70 +190,92 @@ export default function StudyClient({ deck }: { deck: string }) {
   }, [cur, showBack, answer, undo]);
 
   if (loading) {
-    return <div className="study"><p className="muted" style={{ margin: "30vh auto" }}>Carregando…</p></div>;
+    return (
+      <div className="study">
+        <div className="study-loading"><span className="spinner" /> Carregando…</div>
+      </div>
+    );
   }
+
+  const total = answered + pool.length;
+  const pct = cur ? (total > 0 ? Math.round((answered / total) * 100) : 0) : answered > 0 ? 100 : 0;
+  const kind = cur ? (cur.state === 0 ? "n" : cur.state === 2 ? "r" : "l") : null;
 
   return (
     <div className="study">
       <div className="study-top">
-        <Link href="/" className="btn small ghost">← Sair</Link>
-        <div className="muted small grow" style={{ textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {data?.title}
-        </div>
-        <button className="btn small ghost" onClick={undo} disabled={!canUndo || busy} title="Desfazer (Z)">↶ Desfazer</button>
+        <Link href={backHref} className="btn small ghost">
+          <Icon name="back" /> Sair
+        </Link>
+        <div className="study-title">{data?.title}</div>
+        <button className="btn small ghost" onClick={undo} disabled={!canUndo || busy} title="Desfazer (Z)">
+          <Icon name="undo" /> <span className="hide-sm">Desfazer</span>
+        </button>
       </div>
 
-      <div className="counts" style={{ justifyContent: "center", marginBottom: 8 }}>
-        <span className="c-new" title="Novos">{counts.n}</span>
-        <span className="c-learn" title="Aprendendo">{counts.l}</span>
-        <span className="c-review" title="Revisar">{counts.r}</span>
+      <div className="progress" title={`${pct}% concluído`}>
+        <div className="progress-fill" style={{ width: `${pct}%` }} />
+      </div>
+
+      <div className="study-counts">
+        <span className={`pill c-new ${kind === "n" ? "cur" : ""} ${counts.n ? "" : "zero"}`} title="Novos">{counts.n}</span>
+        <span className={`pill c-learn ${kind === "l" ? "cur" : ""} ${counts.l ? "" : "zero"}`} title="Aprendendo">{counts.l}</span>
+        <span className={`pill c-review ${kind === "r" ? "cur" : ""} ${counts.r ? "" : "zero"}`} title="Revisar">{counts.r}</span>
       </div>
 
       {error && <div className="error" style={{ textAlign: "center" }}>{error}</div>}
 
       {cur ? (
         <>
-          <div className="card study-card">
+          <div
+            key={`${cur.id}-${cur.reps}`}
+            className={`card study-card enter ${showBack ? "" : "ask"}`}
+            onClick={() => !showBack && setShowBack(true)}
+          >
+            {cur.deckName && cur.deckName !== data?.title && <div className="study-deck">{cur.deckName}</div>}
             <div className="study-text">{cur.front}</div>
             {showBack && (
-              <>
+              <div className="reveal">
                 <div className="divider" />
                 <div className="study-text back">{cur.back}</div>
-              </>
+              </div>
             )}
           </div>
 
           {!showBack ? (
-            <button className="btn primary show" onClick={() => setShowBack(true)}>Mostrar resposta</button>
+            <button className="btn primary show" onClick={() => setShowBack(true)}>
+              Mostrar resposta <kbd>Espaço</kbd>
+            </button>
           ) : (
             <div className="answers">
-              {(["Errei", "Difícil", "Bom", "Fácil"] as const).map((name, i) => (
+              {BUTTONS.map((b, i) => (
                 <button
-                  key={name}
-                  className={`ans ${["again", "hard", "good", "easy"][i]}`}
+                  key={b.name}
+                  className={`ans ${b.cls}`}
                   disabled={busy}
                   onClick={() => answer((i + 1) as 1 | 2 | 3 | 4)}
                 >
+                  <kbd>{i + 1}</kbd>
                   <span className="t">{labels[i]}</span>
-                  <span className="l">{name}</span>
+                  <span className="l">{b.name}</span>
                 </button>
               ))}
             </div>
           )}
         </>
       ) : (
-        <div className="card study-card">
-          <div className="study-text">🎉</div>
+        <div className="card study-card enter">
+          <div className="done-badge">🎉</div>
           <div>
-            <strong>{answered > 0 ? "Sessão concluída!" : "Nada para estudar agora."}</strong>
+            <div className="done-title">{answered > 0 ? "Sessão concluída!" : "Nada para estudar agora"}</div>
             <p className="muted">
-              {answered > 0 ? `Você respondeu ${answered} ${answered === 1 ? "card" : "cards"}.` : "Volte mais tarde."}
-              {" "}Os próximos cards aparecem quando chegar a hora.
+              {answered > 0 ? `Você respondeu ${answered} ${answered === 1 ? "card" : "cards"}. ` : ""}
+              Os próximos cards aparecem quando chegar a hora.
             </p>
           </div>
-          <div className="row" style={{ justifyContent: "center" }}>
+          <div className="row wrap" style={{ justifyContent: "center" }}>
             <button className="btn" onClick={load}>Verificar de novo</button>
-            <Link href="/" className="btn primary">Voltar aos baralhos</Link>
+            <Link href={backHref} className="btn primary">Voltar</Link>
           </div>
         </div>
       )}

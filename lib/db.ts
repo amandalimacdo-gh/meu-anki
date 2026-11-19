@@ -28,6 +28,8 @@ const SCHEMA = [
      updated_at timestamptz not null default now(),
      last_review timestamptz
    )`,
+  `alter table decks add column if not exists parent_id int references decks(id) on delete cascade`,
+  `create index if not exists decks_parent_idx on decks(parent_id)`,
   `create index if not exists cards_deck_idx on cards(deck_id)`,
   `create index if not exists cards_state_due_idx on cards(state, due_day)`,
   `create table if not exists revlog (

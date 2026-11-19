@@ -1,6 +1,7 @@
 import { sql, query, tx } from "./db";
 import { DEFAULT_OPTIONS, schedule, type Options, type Rating, type SchedCard } from "./scheduler";
 import { dayNumber } from "./time";
+import { PATH_SEP, type FlatDeck } from "./decks";
 
 export interface CardDTO {
   id: number;
@@ -76,15 +77,8 @@ export async function saveOptions(o: Partial<Options>): Promise<Options> {
 
 // ---------------------------------------------------------------- baralhos
 
-export interface DeckSummary {
-  id: number;
-  name: string;
-  newPerDay: number;
-  total: number;
-  newCount: number; // novos disponíveis hoje (respeita o limite diário)
-  learnCount: number;
-  reviewCount: number;
-}
+// Contagens do próprio baralho (sem filhos); newCount já respeita o limite diário.
+export type DeckSummary = FlatDeck;
 
 async function introducedToday(today: number): Promise<Record<number, number>> {
   const rows = await sql`
@@ -100,19 +94,20 @@ export async function deckSummaries(): Promise<DeckSummary[]> {
   const today = dayNumber(now);
   const lookahead = new Date(now.getTime() + 20 * 60_000).toISOString();
   const rows = await query(
-    `select d.id, d.name, d.new_per_day,
+    `select d.id, d.name, d.new_per_day, d.parent_id,
        count(c.id) as total,
        count(c.id) filter (where c.state = 0 and not c.suspended) as new_count,
        count(c.id) filter (where c.state in (1,3) and not c.suspended and c.due_at <= $1::timestamptz) as learn_count,
        count(c.id) filter (where c.state = 2 and not c.suspended and c.due_day <= $2) as review_count
      from decks d left join cards c on c.deck_id = d.id
-     group by d.id order by lower(d.name)`,
+     group by d.id order by d.id`,
     [lookahead, today],
   );
   const intro = await introducedToday(today);
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
+    parentId: (r.parent_id ?? null) as number | null,
     newPerDay: r.new_per_day,
     total: Number(r.total),
     newCount: Math.min(Number(r.new_count), Math.max(0, r.new_per_day - (intro[r.id] ?? 0))),
@@ -124,35 +119,96 @@ export async function deckSummaries(): Promise<DeckSummary[]> {
 export async function getDeck(id: number) {
   const rows = await sql`select * from decks where id = ${id}`;
   if (!rows[0]) return null;
-  return { id: rows[0].id as number, name: rows[0].name as string, newPerDay: rows[0].new_per_day as number };
+  return {
+    id: rows[0].id as number,
+    name: rows[0].name as string,
+    newPerDay: rows[0].new_per_day as number,
+    parentId: (rows[0].parent_id ?? null) as number | null,
+  };
 }
 
-export async function createDeck(name: string) {
-  const rows = await sql`insert into decks (name) values (${name}) returning id`;
+// ids do baralho e de todos os sub-baralhos (em qualquer nível)
+export async function descendantIds(id: number): Promise<number[]> {
+  const rows = await query(
+    `with recursive t(id) as (
+       select id from decks where id = $1
+       union
+       select d.id from decks d join t on d.parent_id = t.id
+     ) select id from t`,
+    [id],
+  );
+  return rows.map((r) => Number(r.id));
+}
+
+// id -> "Medicina › Anatomia › Ossos"
+export async function deckPaths(): Promise<Map<number, string>> {
+  const rows = await sql`select id, name, parent_id from decks`;
+  const byId = new Map<number, { name: string; parent: number | null }>();
+  for (const r of rows) byId.set(r.id, { name: r.name, parent: r.parent_id ?? null });
+  const out = new Map<number, string>();
+  for (const id of byId.keys()) {
+    const parts: string[] = [];
+    const seen = new Set<number>();
+    let cur: number | null = id;
+    while (cur !== null && byId.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      const d: { name: string; parent: number | null } = byId.get(cur)!;
+      parts.unshift(d.name);
+      cur = d.parent;
+    }
+    out.set(id, parts.join(PATH_SEP));
+  }
+  return out;
+}
+
+export async function createDeck(name: string, parentId: number | null = null) {
+  if (parentId !== null) {
+    const p = await sql`select id from decks where id = ${parentId}`;
+    if (!p[0]) throw new Error("Baralho pai não encontrado.");
+  }
+  const rows = await sql`insert into decks (name, parent_id) values (${name}, ${parentId}::int) returning id`;
   return rows[0].id as number;
 }
 
-export async function updateDeck(id: number, patch: { name?: string; newPerDay?: number }) {
+export async function updateDeck(id: number, patch: { name?: string; newPerDay?: number; parentId?: number | null }) {
+  if (patch.parentId !== undefined) {
+    if (patch.parentId !== null) {
+      const below = await descendantIds(id);
+      if (below.includes(patch.parentId)) {
+        throw new Error("Não dá para mover um baralho para dentro dele mesmo ou de um sub-baralho dele.");
+      }
+      const p = await sql`select id from decks where id = ${patch.parentId}`;
+      if (!p[0]) throw new Error("Baralho pai não encontrado.");
+    }
+    await sql`update decks set parent_id = ${patch.parentId}::int where id = ${id}`;
+  }
   await sql`update decks set
       name = coalesce(${patch.name ?? null}, name),
       new_per_day = coalesce(${patch.newPerDay ?? null}, new_per_day)
     where id = ${id}`;
 }
 
+// Apaga o baralho, os sub-baralhos e os cards (on delete cascade).
 export async function deleteDeck(id: number) {
   await sql`delete from decks where id = ${id}`;
 }
 
 // ---------------------------------------------------------------- cards
 
-export async function listCards(deckId: number, search = "", limit = 500): Promise<CardDTO[]> {
+export async function listCards(deckId: number, search = "", limit = 500, withChildren = false): Promise<CardDTO[]> {
   const like = `%${search.replace(/[%_\\]/g, (m) => "\\" + m)}%`;
+  const ids = withChildren ? await descendantIds(deckId) : [deckId];
   const rows = await query(
-    `select * from cards where deck_id = $1 and ($2 = '%%' or front ilike $2 or back ilike $2)
+    `select * from cards where deck_id = any($1::int[]) and ($2 = '%%' or front ilike $2 or back ilike $2)
      order by id desc limit $3`,
-    [deckId, like, limit],
+    [ids, like, limit],
   );
-  return rows.map(mapCard);
+  const cards = rows.map(mapCard);
+  if (withChildren && ids.length > 1) {
+    const paths = await deckPaths();
+    for (const c of cards) c.deckName = paths.get(c.deckId);
+  }
+  return cards;
 }
 
 export async function createCards(deckId: number, items: { front: string; back: string }[], reverse = false) {
@@ -196,15 +252,16 @@ export async function forgetCard(id: number) {
 
 // ---------------------------------------------------------------- estudo
 
+// Estudar um baralho inclui todos os sub-baralhos. Cada baralho respeita o próprio limite de novos.
 export async function studyQueue(deckId: number | null) {
   const now = new Date();
   const today = dayNumber(now);
   const options = await getOptions();
   const lookahead = new Date(now.getTime() + 20 * 60_000).toISOString();
+  const paths = await deckPaths();
 
-  const decks = deckId ? await sql`select * from decks where id = ${deckId}` : await sql`select * from decks`;
-  const ids: number[] = decks.map((d) => d.id);
-  const title = deckId ? (decks[0]?.name ?? "Baralho") : "Todos os baralhos";
+  const ids = deckId ? await descendantIds(deckId) : [...paths.keys()];
+  const title = deckId ? (paths.get(deckId) ?? "Baralho") : "Todos os baralhos";
   if (ids.length === 0) {
     return { now: now.toISOString(), today, options, title, cards: [] as CardDTO[], newCount: 0 };
   }
@@ -220,24 +277,36 @@ export async function studyQueue(deckId: number | null) {
     [ids, today],
   );
 
+  const decks = await query(`select id, new_per_day from decks where id = any($1::int[])`, [ids]);
   const intro = await introducedToday(today);
-  const news: any[] = [];
-  for (const d of decks) {
-    const limit = Math.max(0, d.new_per_day - (intro[d.id] ?? 0));
-    if (limit === 0) continue;
-    const rows = await query(
-      `select * from cards where deck_id = $1 and not suspended and state = 0 order by id limit $2`,
-      [d.id, limit],
+  const limits = decks
+    .map((d) => ({ id: d.id as number, lim: Math.max(0, d.new_per_day - (intro[d.id] ?? 0)) }))
+    .filter((l) => l.lim > 0);
+
+  let news: any[] = [];
+  if (limits.length) {
+    news = await query(
+      `select n.* from (
+         select c.*, row_number() over (partition by c.deck_id order by c.id) as rn
+         from cards c where c.deck_id = any($1::int[]) and not c.suspended and c.state = 0
+       ) n
+       join jsonb_to_recordset($2::jsonb) as l(id int, lim int) on l.id = n.deck_id
+       where n.rn <= l.lim`,
+      [limits.map((l) => l.id), JSON.stringify(limits)],
     );
-    news.push(...rows);
+    const key = (r: any) => paths.get(r.deck_id) ?? "";
+    news.sort(
+      (a, b) => key(a).localeCompare(key(b), "pt-BR", { numeric: true, sensitivity: "base" }) || a.id - b.id,
+    );
   }
 
+  const withPath = (r: any): CardDTO => ({ ...mapCard(r), deckName: paths.get(r.deck_id) });
   return {
     now: now.toISOString(),
     today,
     options,
     title,
-    cards: [...learning, ...reviews, ...news].map(mapCard),
+    cards: [...learning, ...reviews, ...news].map(withPath),
     newCount: news.length,
   };
 }
@@ -316,10 +385,12 @@ export async function errorsData() {
     [today - 6],
   );
   const todayErrors = await sql`select count(*) as n from revlog where day = ${today} and rating = 1`;
+  const paths = await deckPaths();
   return {
     todayErrors: Number(todayErrors[0].n),
     items: rows.map((r) => ({
       ...mapCard(r),
+      deckName: paths.get(r.deck_id) ?? r.deck_name,
       recentErrors: Number(r.recent_errors),
       lastError: iso(r.last_error),
     })),
@@ -402,7 +473,7 @@ export async function exportAll() {
     sql`select * from revlog order by id`,
     getOptions(),
   ]);
-  return { app: "meu-anki", version: 1, exportedAt: new Date().toISOString(), options, decks, cards, revlog };
+  return { app: "meu-anki", version: 2, exportedAt: new Date().toISOString(), options, decks, cards, revlog };
 }
 
 const CARD_COLS = `deck_id int, front text, back text, state smallint, step int, due_at timestamptz, due_day int,
@@ -410,6 +481,7 @@ const CARD_COLS = `deck_id int, front text, back text, state smallint, step int,
   last_review timestamptz`;
 
 // Se o banco está vazio, restaura tudo (com histórico). Senão, adiciona como baralhos novos.
+// Backups antigos (sem parent_id) continuam funcionando: os baralhos entram como principais.
 export async function importAll(data: any): Promise<{ mode: "restore" | "merge"; decks: number; cards: number }> {
   if (!data || data.app !== "meu-anki" || !Array.isArray(data.decks) || !Array.isArray(data.cards)) {
     throw new Error("Arquivo de backup inválido.");
@@ -419,10 +491,21 @@ export async function importAll(data: any): Promise<{ mode: "restore" | "merge";
   if (empty) {
     await query(
       `insert into decks (id, name, new_per_day, created_at)
-       select id, name, new_per_day, created_at from jsonb_to_recordset($1::jsonb)
+       select id, name, coalesce(new_per_day, 20), coalesce(created_at, now()) from jsonb_to_recordset($1::jsonb)
        as x(id int, name text, new_per_day int, created_at timestamptz)`,
       [JSON.stringify(data.decks)],
     );
+    const links = data.decks
+      .filter((d: any) => d.parent_id !== null && d.parent_id !== undefined)
+      .map((d: any) => ({ id: d.id, parent_id: d.parent_id }));
+    if (links.length) {
+      await query(
+        `update decks set parent_id = x.parent_id
+         from jsonb_to_recordset($1::jsonb) as x(id int, parent_id int)
+         where decks.id = x.id and exists (select 1 from decks p where p.id = x.parent_id)`,
+        [JSON.stringify(links)],
+      );
+    }
     if (data.cards.length) {
       await query(
         `insert into cards (id, deck_id, front, back, state, step, due_at, due_day, ivl, ease, reps, lapses,
@@ -449,11 +532,25 @@ export async function importAll(data: any): Promise<{ mode: "restore" | "merge";
     return { mode: "restore", decks: data.decks.length, cards: data.cards.length };
   }
 
-  // modo "adicionar": cria baralhos novos e copia os cards com o agendamento
+  // modo "adicionar": cria baralhos novos (mantendo a hierarquia) e copia os cards com o agendamento
+  const importedIds = new Set<number>(data.decks.map((d: any) => d.id));
   const map = new Map<number, number>();
   for (const d of data.decks) {
-    const r = await sql`insert into decks (name, new_per_day) values (${String(d.name) + " (importado)"}, ${d.new_per_day ?? 20}) returning id`;
+    const isRoot = d.parent_id === null || d.parent_id === undefined || !importedIds.has(d.parent_id);
+    const name = isRoot ? String(d.name) + " (importado)" : String(d.name);
+    const r = await sql`insert into decks (name, new_per_day) values (${name}, ${d.new_per_day ?? 20}) returning id`;
     map.set(d.id, r[0].id);
+  }
+  const links = data.decks
+    .filter((d: any) => d.parent_id !== null && d.parent_id !== undefined && map.has(d.parent_id))
+    .map((d: any) => ({ id: map.get(d.id), parent_id: map.get(d.parent_id) }));
+  if (links.length) {
+    await query(
+      `update decks set parent_id = x.parent_id
+       from jsonb_to_recordset($1::jsonb) as x(id int, parent_id int)
+       where decks.id = x.id`,
+      [JSON.stringify(links)],
+    );
   }
   const cards = data.cards
     .filter((c: any) => map.has(c.deck_id))
