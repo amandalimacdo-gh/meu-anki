@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDays } from "@/lib/scheduler";
+import RichTextEditor, { RichTextContent } from "./RichText";
 
 interface Card {
   id: number;
@@ -44,8 +45,8 @@ export default function CardRow({ card, showDeck }: { card: Card & { deckName?: 
   if (editing) {
     return (
       <div className="card cardrow">
-        <div className="field"><label>Frente</label><textarea value={front} onChange={(e) => setFront(e.target.value)} /></div>
-        <div className="field"><label>Verso</label><textarea value={back} onChange={(e) => setBack(e.target.value)} /></div>
+        <div className="field"><label>Frente</label><RichTextEditor value={front} onChange={setFront} /></div>
+        <div className="field"><label>Verso</label><RichTextEditor value={back} onChange={setBack} /></div>
         {error && <div className="error">{error}</div>}
         <div className="row">
           <button className="btn primary small" onClick={async () => { if (await call("PATCH", { front, back })) setEditing(false); }}>Salvar</button>
@@ -57,8 +58,8 @@ export default function CardRow({ card, showDeck }: { card: Card & { deckName?: 
 
   return (
     <div className="card cardrow">
-      <div className="front">{card.front}</div>
-      <div className="back">{card.back}</div>
+      <RichTextContent className="front rich-content" value={card.front} />
+      <RichTextContent className="back rich-content" value={card.back} />
       <div className="meta">
         {showDeck && card.deckName && <span className="badge">{card.deckName}</span>}
         <span className="badge">{STATE[card.state]}</span>

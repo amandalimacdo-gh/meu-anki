@@ -1,6 +1,11 @@
 "use client";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import RichTextEditor from "./RichText";
+
+function hasText(value: string) {
+  return value.replace(/<[^>]*>/g, "").replace(/&nbsp;|&#160;/gi, " ").trim().length > 0;
+}
 
 async function post(deckId: number, cards: { front: string; back: string }[], reverse: boolean) {
   const res = await fetch("/api/cards", {
@@ -38,7 +43,6 @@ export default function AddCards({ deckId }: { deckId: number }) {
   const [bulk, setBulk] = useState("");
   const [msg, setMsg] = useState<{ t: "ok" | "error"; s: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const frontRef = useRef<HTMLTextAreaElement>(null);
 
   async function addOne(e: React.FormEvent) {
     e.preventDefault();
@@ -50,7 +54,6 @@ export default function AddCards({ deckId }: { deckId: number }) {
     setFront("");
     setBack("");
     setMsg({ t: "ok", s: r.created === 2 ? "2 cards adicionados (frente→verso e verso→frente)." : "Card adicionado." });
-    frontRef.current?.focus();
     router.refresh();
   }
 
@@ -78,18 +81,18 @@ export default function AddCards({ deckId }: { deckId: number }) {
         <form onSubmit={addOne}>
           <div className="field">
             <label>Frente</label>
-            <textarea ref={frontRef} value={front} onChange={(e) => setFront(e.target.value)} />
+            <RichTextEditor value={front} onChange={setFront} placeholder="Escreva a pergunta ou conceito…" />
           </div>
           <div className="field">
             <label>Verso</label>
-            <textarea value={back} onChange={(e) => setBack(e.target.value)} />
+            <RichTextEditor value={back} onChange={setBack} placeholder="Escreva a resposta…" />
           </div>
           <div className="row spread wrap">
             <label className="check" style={{ marginBottom: 0 }}>
               <input type="checkbox" checked={reverse} onChange={(e) => setReverse(e.target.checked)} />
               Criar também o card inverso
             </label>
-            <button className="btn primary" disabled={busy || !front.trim() || !back.trim()}>Adicionar</button>
+            <button className="btn primary" disabled={busy || !hasText(front) || !hasText(back)}>Adicionar</button>
           </div>
         </form>
       ) : (

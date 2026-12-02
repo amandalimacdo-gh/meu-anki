@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { previewLabels, type Options, type SchedCard } from "@/lib/scheduler";
 import Icon from "./Icons";
+import { RichTextContent } from "./RichText";
 
 interface QCard {
   id: number;
@@ -233,11 +234,11 @@ export default function StudyClient({ deck }: { deck: string }) {
             onClick={() => !showBack && setShowBack(true)}
           >
             {cur.deckName && cur.deckName !== data?.title && <div className="study-deck">{cur.deckName}</div>}
-            <div className="study-text">{cur.front}</div>
+            <RichTextContent className="study-text rich-content" value={cur.front} />
             {showBack && (
               <div className="reveal">
                 <div className="divider" />
-                <div className="study-text back">{cur.back}</div>
+                <RichTextContent className="study-text back rich-content" value={cur.back} />
               </div>
             )}
           </div>
