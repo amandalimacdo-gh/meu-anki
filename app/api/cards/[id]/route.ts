@@ -18,11 +18,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
   const patch: { front?: string; back?: string; suspended?: boolean } = {};
   if (typeof b.front === "string") {
-    if (!b.front.trim()) return fail("A frente não pode ficar vazia.");
+    if (!b.front.replace(/<[^>]*>/g, "").replace(/&nbsp;|&#160;/gi, " ").trim()) return fail("A frente não pode ficar vazia.");
     patch.front = b.front.trim();
   }
   if (typeof b.back === "string") {
-    if (!b.back.trim()) return fail("O verso não pode ficar vazio.");
+    if (!b.back.replace(/<[^>]*>/g, "").replace(/&nbsp;|&#160;/gi, " ").trim()) return fail("O verso não pode ficar vazio.");
     patch.back = b.back.trim();
   }
   if (typeof b.suspended === "boolean") patch.suspended = b.suspended;
