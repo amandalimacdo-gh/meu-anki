@@ -48,8 +48,8 @@ export function RichTextContent({ value, className = "" }: { value: string; clas
 
 export default function RichTextEditor({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
   const editorRef = useRef<HTMLDivElement>(null);
-  const [color, setColor] = useState(COLORS[5].value);
-  const [highlight, setHighlight] = useState("#fff2a8");
+  const [color, setColor] = useState("");
+  const [highlight, setHighlight] = useState("");
   const savedRange = useRef<Range | null>(null);
 
   function rememberSelection() {
@@ -100,8 +100,8 @@ export default function RichTextEditor({ value, onChange, placeholder }: { value
         <button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onMouseDown={(e) => { e.preventDefault(); rememberSelection(); }} onClick={() => command("insertUnorderedList")}>• Lista</button>
         <button type="button" title="Lista numerada" aria-label="Lista numerada" onMouseDown={(e) => { e.preventDefault(); rememberSelection(); }} onClick={() => command("insertOrderedList")}>1. Lista</button>
         <span className="rich-tool-separator" />
-        <label className="rich-color" title="Cor do texto">A <select onMouseDown={rememberSelection} aria-label="Cor do texto" value={color} onChange={(e) => { setColor(e.target.value); command("foreColor", e.target.value); }}>{COLORS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
-        <label className="rich-color" title="Marca-texto">▰ <select onMouseDown={rememberSelection} aria-label="Marca-texto" value={highlight} onChange={(e) => { setHighlight(e.target.value); command("hiliteColor", e.target.value); }}>{["#fff2a8", "#c9f0d2", "#cfe4ff", "#f7d4ec", "#e8d7ff", "#ffd9c2"].map((c) => <option key={c} value={c}>{({"#fff2a8":"Amarelo", "#c9f0d2":"Verde", "#cfe4ff":"Azul", "#f7d4ec":"Rosa", "#e8d7ff":"Lilás", "#ffd9c2":"Pêssego"} as Record<string,string>)[c]}</option>)}</select></label>
+        <label className="rich-color" title="Cor do texto">A <select onMouseDown={rememberSelection} aria-label="Cor do texto" value={color} onChange={(e) => { const selected = e.target.value; command("foreColor", selected); setColor(""); }}>{COLORS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+        <label className="rich-color" title="Marca-texto">▰ <select onMouseDown={rememberSelection} aria-label="Marca-texto" value={highlight} onChange={(e) => { const selected = e.target.value; command("hiliteColor", selected); setHighlight(""); }}>{["#fff2a8", "#c9f0d2", "#cfe4ff", "#f7d4ec", "#e8d7ff", "#ffd9c2"].map((c) => <option key={c} value={c}>{({"#fff2a8":"Amarelo", "#c9f0d2":"Verde", "#cfe4ff":"Azul", "#f7d4ec":"Rosa", "#e8d7ff":"Lilás", "#ffd9c2":"Pêssego"} as Record<string,string>)[c]}</option>)}</select></label>
         <button type="button" title="Remover formatação" aria-label="Remover formatação" onMouseDown={(e) => e.preventDefault()} onClick={() => command("removeFormat")}>Limpar</button>
       </div>
       <div
