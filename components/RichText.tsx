@@ -97,7 +97,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: { value
         <select aria-label="Estilo do parágrafo" title="Títulos" defaultValue="p" onChange={(e) => block(e.target.value)}>
           <option value="p">Texto</option><option value="h2">Título</option><option value="h3">Subtítulo</option><option value="h4">Título menor</option>
         </select>
-        <button <button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onMouseDown={(e) => { e.preventDefault(); rememberSelection(); }} onClick={() => command("insertUnorderedList")}>• Lista</button>
+        <button type="button" title="Lista com marcadores" aria-label="Lista com marcadores" onMouseDown={(e) => { e.preventDefault(); rememberSelection(); }} onClick={() => command("insertUnorderedList")}>• Lista</button>
         <button type="button" title="Lista numerada" aria-label="Lista numerada" onMouseDown={(e) => { e.preventDefault(); rememberSelection(); }} onClick={() => command("insertOrderedList")}>1. Lista</button>
         <span className="rich-tool-separator" />
         <label className="rich-color" title="Cor do texto">A <select onMouseDown={rememberSelection} aria-label="Cor do texto" value={color} onChange={(e) => { setColor(e.target.value); command("foreColor", e.target.value); }}>{COLORS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
