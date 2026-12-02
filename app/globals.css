@@ -381,32 +381,201 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 0.68rem; font-weig
 }
 
 /* ============ Editor de texto rico dos cartões ============ */
-.rich-editor { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
-.rich-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 7px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-.rich-toolbar button, .rich-toolbar select { min-height: 32px; border: 1px solid transparent; border-radius: 7px; padding: 4px 8px; background: transparent; color: var(--text); font: inherit; font-size: .82rem; cursor: pointer; }
-.rich-toolbar button:hover, .rich-toolbar select:hover { background: var(--surface); border-color: var(--border); }
-.rich-toolbar select { max-width: 116px; border-color: var(--border); background: var(--surface); }
-.rich-tool-separator { width: 1px; height: 22px; background: var(--border); margin: 0 3px; }
-.rich-color { display: inline-flex; align-items: center; gap: 3px; font-weight: 750; font-size: .85rem; }
-.rich-color select { max-width: 82px; padding: 4px 3px; }
-.rich-editable { min-height: 112px; padding: 12px 14px; outline: none; color: var(--text); line-height: 1.6; overflow-wrap: anywhere; }
-.rich-editable:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
-.rich-editable h2, .rich-content h2 { font-size: 1.35em; line-height: 1.25; margin: .65em 0 .35em; }
-.rich-editable h3, .rich-content h3 { font-size: 1.16em; line-height: 1.3; margin: .6em 0 .3em; }
-.rich-editable h4, .rich-content h4 { font-size: 1.05em; margin: .5em 0 .25em; }
-.rich-editable p, .rich-content p { margin: .35em 0; }
-.rich-editable ul, .rich-editable ol, .rich-content ul, .rich-content ol { padding-left: 1.5em; margin: .4em 0; }
-.rich-content { overflow-wrap: anywhere; }
-.rich-content > :first-child { margin-top: 0; }
-.rich-content > :last-child { margin-bottom: 0; }
-.cardrow .rich-content.front { font-weight: 600; white-space: normal; }
-.cardrow .rich-content.back { white-space: normal; }
-.study-text.rich-content { white-space: normal; }
-.study-text.rich-content p { margin: .35em 0; }
+
+.rich-editor {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .035);
+}
+
+.rich-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 9px 10px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.rich-toolbar button,
+.rich-toolbar select {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 5px 9px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: .84rem;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+
+.rich-toolbar button {
+  min-width: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.rich-toolbar button:hover,
+.rich-toolbar select:hover {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.rich-toolbar button:active {
+  transform: scale(.96);
+}
+
+.rich-toolbar button:focus-visible,
+.rich-toolbar select:focus-visible {
+  outline: 2px solid var(--primary, #1a73e8);
+  outline-offset: 2px;
+}
+
+.rich-toolbar select {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.rich-toolbar select:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.rich-tool-separator {
+  width: 1px;
+  height: 23px;
+  background: var(--border);
+  margin: 0 5px;
+}
+
+.rich-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font-weight: 750;
+  font-size: .85rem;
+}
+
+.rich-color select {
+  max-width: 94px;
+  padding: 4px 5px;
+  border: 0;
+  background: transparent;
+  font-size: .8rem;
+}
+
+.rich-editable {
+  min-height: 125px;
+  padding: 14px 15px;
+  outline: none;
+  color: var(--text);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.rich-editable:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.rich-editable h2,
+.rich-content h2 {
+  font-size: 1.35em;
+  line-height: 1.25;
+  margin: .65em 0 .35em;
+}
+
+.rich-editable h3,
+.rich-content h3 {
+  font-size: 1.16em;
+  line-height: 1.3;
+  margin: .6em 0 .3em;
+}
+
+.rich-editable h4,
+.rich-content h4 {
+  font-size: 1.05em;
+  margin: .5em 0 .25em;
+}
+
+.rich-editable p,
+.rich-content p {
+  margin: .35em 0;
+}
+
+.rich-editable ul,
+.rich-editable ol,
+.rich-content ul,
+.rich-content ol {
+  padding-left: 1.5em;
+  margin: .4em 0;
+}
+
+.rich-content {
+  overflow-wrap: anywhere;
+}
+
+.rich-content > :first-child {
+  margin-top: 0;
+}
+
+.rich-content > :last-child {
+  margin-bottom: 0;
+}
+
+.cardrow .rich-content.front {
+  font-weight: 600;
+  white-space: normal;
+}
+
+.cardrow .rich-content.back {
+  white-space: normal;
+}
+
+.study-text.rich-content {
+  white-space: normal;
+}
+
+.study-text.rich-content p {
+  margin: .35em 0;
+}
+
 @media (max-width: 600px) {
-  .rich-toolbar { gap: 3px; padding: 6px; }
-  .rich-toolbar button, .rich-toolbar select { min-height: 36px; padding: 5px 7px; font-size: .78rem; }
-  .rich-toolbar select { max-width: 100px; }
-  .rich-color select { max-width: 72px; }
-  .rich-editable { min-height: 120px; font-size: 16px; }
+  .rich-toolbar {
+    gap: 4px;
+    padding: 7px;
+  }
+
+  .rich-toolbar button,
+  .rich-toolbar select {
+    min-height: 36px;
+    padding: 5px 7px;
+    font-size: .8rem;
+  }
+
+  .rich-toolbar select {
+    max-width: 105px;
+  }
+
+  .rich-color select {
+    max-width: 76px;
+  }
+
+  .rich-editable {
+    min-height: 125px;
+    padding: 12px;
+    font-size: 16px;
+  }
 }
