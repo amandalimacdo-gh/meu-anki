@@ -212,9 +212,10 @@ export async function listCards(deckId: number, search = "", limit = 500, withCh
 }
 
 export async function createCards(deckId: number, items: { front: string; back: string }[], reverse = false) {
+  const hasText = (value: string) => value.replace(/<[^>]*>/g, "").replace(/&nbsp;|&#160;/gi, " ").trim().length > 0;
   const list = items
     .map((i) => ({ front: String(i.front ?? "").trim(), back: String(i.back ?? "").trim() }))
-    .filter((i) => i.front && i.back);
+    .filter((i) => hasText(i.front) && hasText(i.back));
   const all = reverse ? [...list, ...list.map((i) => ({ front: i.back, back: i.front }))] : list;
   if (all.length === 0) return 0;
   await query(
