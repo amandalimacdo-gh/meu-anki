@@ -40,7 +40,7 @@ function looksLikeHtml(value: string) {
 export function RichTextContent({ value, className = "" }: { value: string; className?: string }) {
   const [html, setHtml] = useState("");
   useEffect(() => {
-    const source = looksLikeHtml(value) ? value : value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>");
+    const source = looksLikeHtml(value) ? value : value.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>");
     setHtml(cleanHtml(source));
   }, [value]);
   return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -62,7 +62,7 @@ export default function RichTextEditor({ value, onChange, placeholder }: { value
   useEffect(() => {
     const initialHtml = looksLikeHtml(value)
       ? value
-      : value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>");
+      : value.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>");
     if (editorRef.current && editorRef.current.innerHTML !== initialHtml) editorRef.current.innerHTML = initialHtml;
     // A atualização externa só ocorre ao carregar, limpar ou cancelar a edição.
     // eslint-disable-next-line react-hooks/exhaustive-deps
